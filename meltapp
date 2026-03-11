@@ -1,0 +1,968 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="MeltValue" />
+  <title>MeltValue — Jewelry Arbitrage</title>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Mono:wght@400;500&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --gold: #C9A84C;
+      --gold-light: #E8C96A;
+      --gold-pale: #F7EDD0;
+      --silver: #A8B8C8;
+      --silver-light: #D4E0EA;
+      --bg: #0E0D0B;
+      --surface: #1A1814;
+      --surface2: #252219;
+      --border: rgba(201,168,76,0.15);
+      --text: #F0EAD8;
+      --text-muted: #8A8070;
+      --green: #4CAF7A;
+      --red: #E05252;
+      --radius: 16px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+    body {
+      font-family: 'DM Sans', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      min-height: -webkit-fill-available;
+      overflow-x: hidden;
+    }
+
+    /* Grain overlay */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
+      pointer-events: none;
+      z-index: 999;
+      opacity: 0.4;
+    }
+
+    .app {
+      max-width: 430px;
+      margin: 0 auto;
+      padding: 0 0 40px;
+    }
+
+    /* Header */
+    .header {
+      padding: 56px 24px 20px;
+      position: relative;
+    }
+
+    .header-label {
+      font-family: 'DM Mono', monospace;
+      font-size: 10px;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: var(--gold);
+      margin-bottom: 8px;
+    }
+
+    .header h1 {
+      font-family: 'DM Serif Display', serif;
+      font-size: 32px;
+      line-height: 1.1;
+      color: var(--text);
+    }
+
+    .header h1 em {
+      font-style: italic;
+      color: var(--gold);
+    }
+
+    /* Spot prices ticker */
+    .spot-bar {
+      margin: 0 16px 20px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px 18px;
+      display: flex;
+      gap: 0;
+      align-items: stretch;
+    }
+
+    .spot-item {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .spot-item + .spot-item {
+      border-left: 1px solid var(--border);
+      padding-left: 16px;
+      margin-left: 16px;
+    }
+
+    .spot-label {
+      font-family: 'DM Mono', monospace;
+      font-size: 9px;
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+    }
+
+    .spot-price {
+      font-family: 'DM Mono', monospace;
+      font-size: 18px;
+      font-weight: 500;
+      color: var(--gold-light);
+    }
+
+    .spot-price.silver { color: var(--silver-light); }
+
+    .spot-change {
+      font-family: 'DM Mono', monospace;
+      font-size: 10px;
+      color: var(--text-muted);
+    }
+
+    .spot-refresh {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      margin-bottom: 4px;
+    }
+
+    .refresh-btn {
+      background: none;
+      border: none;
+      color: var(--text-muted);
+      font-family: 'DM Mono', monospace;
+      font-size: 9px;
+      letter-spacing: 0.1em;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px 0;
+      transition: color 0.2s;
+    }
+
+    .refresh-btn:active { color: var(--gold); }
+
+    .refresh-icon { font-size: 12px; display: inline-block; transition: transform 0.4s; }
+    .refresh-icon.spinning { animation: spin 0.6s linear; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* Section */
+    .section {
+      margin: 0 16px 16px;
+    }
+
+    .section-title {
+      font-family: 'DM Mono', monospace;
+      font-size: 9px;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      margin-bottom: 10px;
+      padding-left: 2px;
+    }
+
+    /* Metal selector */
+    .metal-selector {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .metal-btn {
+      background: var(--surface);
+      border: 2px solid transparent;
+      border-radius: var(--radius);
+      padding: 14px;
+      cursor: pointer;
+      transition: all 0.2s;
+      text-align: left;
+    }
+
+    .metal-btn.active.gold {
+      border-color: var(--gold);
+      background: rgba(201,168,76,0.08);
+    }
+
+    .metal-btn.active.silver {
+      border-color: var(--silver);
+      background: rgba(168,184,200,0.08);
+    }
+
+    .metal-btn-icon {
+      font-size: 22px;
+      margin-bottom: 6px;
+      display: block;
+    }
+
+    .metal-btn-name {
+      font-family: 'DM Serif Display', serif;
+      font-size: 16px;
+      color: var(--text);
+      display: block;
+    }
+
+    .metal-btn-spot {
+      font-family: 'DM Mono', monospace;
+      font-size: 10px;
+      color: var(--text-muted);
+      display: block;
+      margin-top: 2px;
+    }
+
+    /* Input card */
+    .input-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+    }
+
+    .input-row {
+      display: flex;
+      align-items: center;
+      padding: 14px 18px;
+      gap: 12px;
+    }
+
+    .input-row + .input-row {
+      border-top: 1px solid var(--border);
+    }
+
+    .input-icon {
+      font-size: 18px;
+      width: 24px;
+      flex-shrink: 0;
+    }
+
+    .input-label {
+      font-family: 'DM Mono', monospace;
+      font-size: 10px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      flex: 1;
+    }
+
+    .input-control {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    select, input[type="number"] {
+      background: var(--surface2);
+      border: 1px solid rgba(201,168,76,0.2);
+      border-radius: 8px;
+      color: var(--text);
+      font-family: 'DM Mono', monospace;
+      font-size: 14px;
+      padding: 8px 12px;
+      outline: none;
+      -webkit-appearance: none;
+      appearance: none;
+    }
+
+    select { padding-right: 28px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%238A8070' stroke-width='1.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 10px center; }
+
+    input[type="number"] { width: 90px; text-align: right; }
+    input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; }
+
+    .unit-toggle {
+      display: flex;
+      background: var(--surface2);
+      border: 1px solid rgba(201,168,76,0.2);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+
+    .unit-btn {
+      background: none;
+      border: none;
+      color: var(--text-muted);
+      font-family: 'DM Mono', monospace;
+      font-size: 11px;
+      padding: 8px 10px;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .unit-btn.active {
+      background: var(--gold);
+      color: var(--bg);
+      font-weight: 500;
+    }
+
+    /* Retail price input */
+    .retail-input-wrap {
+      position: relative;
+    }
+
+    .retail-input-wrap .currency {
+      position: absolute;
+      left: 10px;
+      top: 50%;
+      transform: translateY(-50%);
+      font-family: 'DM Mono', monospace;
+      font-size: 13px;
+      color: var(--text-muted);
+      pointer-events: none;
+    }
+
+    .retail-input-wrap input {
+      padding-left: 22px;
+      width: 110px;
+    }
+
+    /* Result card */
+    .result-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+    }
+
+    .result-main {
+      padding: 20px 20px 16px;
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+    }
+
+    .result-label {
+      font-family: 'DM Mono', monospace;
+      font-size: 9px;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+    }
+
+    .result-value {
+      font-family: 'DM Serif Display', serif;
+      font-size: 38px;
+      color: var(--gold-light);
+      line-height: 1;
+    }
+
+    .result-value.silver { color: var(--silver-light); }
+
+    /* Verdict */
+    .verdict {
+      padding: 14px 20px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .verdict-icon {
+      font-size: 28px;
+      flex-shrink: 0;
+    }
+
+    .verdict-text {
+      flex: 1;
+    }
+
+    .verdict-title {
+      font-family: 'DM Serif Display', serif;
+      font-size: 17px;
+      margin-bottom: 2px;
+    }
+
+    .verdict-title.deal { color: var(--green); }
+    .verdict-title.nodeal { color: var(--red); }
+    .verdict-title.neutral { color: var(--text-muted); }
+
+    .verdict-detail {
+      font-size: 12px;
+      color: var(--text-muted);
+      font-family: 'DM Mono', monospace;
+    }
+
+    /* Breakdown */
+    .breakdown {
+      padding: 14px 20px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .breakdown-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .breakdown-key {
+      font-family: 'DM Mono', monospace;
+      font-size: 10px;
+      letter-spacing: 0.08em;
+      color: var(--text-muted);
+    }
+
+    .breakdown-val {
+      font-family: 'DM Mono', monospace;
+      font-size: 12px;
+      color: var(--text);
+    }
+
+    /* Karat reference */
+    .karat-ref {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+    }
+
+    .karat-ref-header {
+      padding: 12px 18px;
+      border-bottom: 1px solid var(--border);
+      font-family: 'DM Mono', monospace;
+      font-size: 9px;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+    }
+
+    .karat-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 0;
+    }
+
+    .karat-cell {
+      padding: 10px 8px;
+      text-align: center;
+      border-right: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .karat-cell:nth-child(4n) { border-right: none; }
+    .karat-cell:nth-last-child(-n+4) { border-bottom: none; }
+
+    .karat-name {
+      font-family: 'DM Serif Display', serif;
+      font-size: 14px;
+      color: var(--gold-light);
+      display: block;
+    }
+
+    .karat-pct {
+      font-family: 'DM Mono', monospace;
+      font-size: 9px;
+      color: var(--text-muted);
+      display: block;
+      margin-top: 1px;
+    }
+
+    .karat-melt {
+      font-family: 'DM Mono', monospace;
+      font-size: 10px;
+      color: var(--text);
+      display: block;
+      margin-top: 3px;
+    }
+
+    /* Footer note */
+    .footer-note {
+      margin: 20px 16px 0;
+      padding: 12px 16px;
+      background: rgba(201,168,76,0.04);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      font-size: 10px;
+      color: var(--text-muted);
+      font-family: 'DM Mono', monospace;
+      line-height: 1.6;
+    }
+
+    /* Loading state */
+    .loading-pulse {
+      animation: pulse 1.5s ease-in-out infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.4; }
+    }
+
+    /* Add to homescreen banner */
+    .add-banner {
+      margin: 16px 16px 0;
+      padding: 12px 16px;
+      background: rgba(201,168,76,0.06);
+      border: 1px solid rgba(201,168,76,0.25);
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .add-banner-icon { font-size: 20px; }
+
+    .add-banner-text {
+      flex: 1;
+      font-size: 11px;
+      color: var(--text-muted);
+      font-family: 'DM Mono', monospace;
+      line-height: 1.5;
+    }
+
+    .add-banner-text strong {
+      color: var(--gold);
+      display: block;
+      font-size: 11px;
+      margin-bottom: 1px;
+    }
+
+    .add-banner-close {
+      background: none;
+      border: none;
+      color: var(--text-muted);
+      font-size: 16px;
+      cursor: pointer;
+      padding: 4px;
+    }
+  </style>
+</head>
+<body>
+<div class="app">
+
+  <div class="header">
+    <div class="header-label">Precious Metals</div>
+    <h1>Melt<em>Value</em></h1>
+  </div>
+
+  <!-- Add to homescreen tip -->
+  <div class="add-banner" id="addBanner">
+    <div class="add-banner-icon">📲</div>
+    <div class="add-banner-text">
+      <strong>Add to Home Screen</strong>
+      Tap Share → "Add to Home Screen" to use like an app
+    </div>
+    <button class="add-banner-close" onclick="document.getElementById('addBanner').style.display='none'">✕</button>
+  </div>
+
+  <!-- Spot Prices -->
+  <div style="margin: 16px 16px 0; display:flex; justify-content:flex-end;">
+    <button class="refresh-btn" onclick="refreshSpot()">
+      <span class="refresh-icon" id="refreshIcon">↻</span>
+      <span id="lastUpdated">tap to refresh</span>
+    </button>
+  </div>
+
+  <div class="spot-bar">
+    <div class="spot-item">
+      <div class="spot-label">Gold / oz</div>
+      <div class="spot-price" id="goldSpot">—</div>
+      <div class="spot-change" id="goldChange">loading...</div>
+    </div>
+    <div class="spot-item">
+      <div class="spot-label">Silver / oz</div>
+      <div class="spot-price silver" id="silverSpot">—</div>
+      <div class="spot-change" id="silverChange">loading...</div>
+    </div>
+  </div>
+
+  <!-- Metal Selector -->
+  <div class="section">
+    <div class="section-title">Metal</div>
+    <div class="metal-selector">
+      <button class="metal-btn active gold" onclick="selectMetal('gold')" id="btnGold">
+        <span class="metal-btn-icon">🥇</span>
+        <span class="metal-btn-name">Gold</span>
+        <span class="metal-btn-spot" id="goldBtnSpot">loading...</span>
+      </button>
+      <button class="metal-btn silver" onclick="selectMetal('silver')" id="btnSilver">
+        <span class="metal-btn-icon">🥈</span>
+        <span class="metal-btn-name">Silver</span>
+        <span class="metal-btn-spot" id="silverBtnSpot">loading...</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Inputs -->
+  <div class="section">
+    <div class="section-title">Piece Details</div>
+    <div class="input-card">
+      <!-- Karat/Purity -->
+      <div class="input-row">
+        <span class="input-icon">💎</span>
+        <span class="input-label" id="purityLabel">Karat</span>
+        <div class="input-control">
+          <select id="puritySelect" onchange="calculate()">
+            <option value="1.0">999 Fine</option>
+            <option value="0.9167">22k (916)</option>
+            <option value="0.75" selected>18k (750)</option>
+            <option value="0.5833">14k (585)</option>
+            <option value="0.4167">10k (417)</option>
+            <option value="0.375">9k (375)</option>
+          </select>
+        </div>
+      </div>
+      <!-- Weight -->
+      <div class="input-row">
+        <span class="input-icon">⚖️</span>
+        <span class="input-label">Weight</span>
+        <div class="input-control">
+          <input type="number" id="weightInput" value="5" min="0.1" step="0.1" oninput="calculate()" />
+          <div class="unit-toggle">
+            <button class="unit-btn active" id="btnGrams" onclick="setUnit('g')">g</button>
+            <button class="unit-btn" id="btnDwt" onclick="setUnit('dwt')">dwt</button>
+            <button class="unit-btn" id="btnOz" onclick="setUnit('oz')">oz</button>
+          </div>
+        </div>
+      </div>
+      <!-- Retail Price -->
+      <div class="input-row">
+        <span class="input-icon">🏷️</span>
+        <span class="input-label">Retail Price</span>
+        <div class="input-control">
+          <div class="retail-input-wrap">
+            <span class="currency">$</span>
+            <input type="number" id="retailInput" value="" placeholder="0.00" min="0" step="0.01" oninput="calculate()" />
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Result -->
+  <div class="section">
+    <div class="section-title">Result</div>
+    <div class="result-card">
+      <div class="result-main">
+        <div>
+          <div class="result-label">Melt Value</div>
+          <div class="result-value" id="meltValueDisplay">$—</div>
+        </div>
+      </div>
+
+      <!-- Verdict -->
+      <div class="verdict" id="verdictRow" style="display:none">
+        <div class="verdict-icon" id="verdictIcon">—</div>
+        <div class="verdict-text">
+          <div class="verdict-title" id="verdictTitle">—</div>
+          <div class="verdict-detail" id="verdictDetail">—</div>
+        </div>
+      </div>
+
+      <!-- Breakdown -->
+      <div class="breakdown">
+        <div class="breakdown-row">
+          <span class="breakdown-key">Spot Price</span>
+          <span class="breakdown-val" id="bdSpot">—</span>
+        </div>
+        <div class="breakdown-row">
+          <span class="breakdown-key">Purity</span>
+          <span class="breakdown-val" id="bdPurity">—</span>
+        </div>
+        <div class="breakdown-row">
+          <span class="breakdown-key">Weight (troy oz)</span>
+          <span class="breakdown-val" id="bdWeight">—</span>
+        </div>
+        <div class="breakdown-row" id="bdMarginRow" style="display:none">
+          <span class="breakdown-key">Margin vs Retail</span>
+          <span class="breakdown-val" id="bdMargin">—</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Karat Quick Reference -->
+  <div class="section">
+    <div class="section-title">Quick Reference — Gold per Gram</div>
+    <div class="karat-ref" id="karatRef">
+      <div class="karat-grid" id="karatGrid">
+        <!-- filled by JS -->
+      </div>
+    </div>
+  </div>
+
+  <!-- Manual Price Override (shown only if API fails) -->
+  <div id="manualOverride" style="display:none; margin: 0 16px 16px;">
+    <div style="background: rgba(201,168,76,0.06); border: 1px solid rgba(201,168,76,0.3); border-radius: 14px; padding: 16px 18px;">
+      <div style="font-family: DM Mono, monospace; font-size: 9px; letter-spacing: 0.2em; text-transform: uppercase; color: #C9A84C; margin-bottom: 12px;">⚠ Auto-fetch failed — Enter Current Spot Prices</div>
+      <div style="display: flex; gap: 10px; align-items: center; margin-bottom: 10px;">
+        <span style="font-family: DM Mono, monospace; font-size: 11px; color: #8A8070; width: 60px;">Gold/oz</span>
+        <div style="position:relative; flex:1;">
+          <span style="position:absolute; left:10px; top:50%; transform:translateY(-50%); font-family: DM Mono, monospace; font-size:12px; color:#8A8070;">$</span>
+          <input type="number" id="manualGold" style="background:#1A1814; border:1px solid rgba(201,168,76,0.3); border-radius:8px; color:#F0EAD8; font-family: DM Mono, monospace; font-size:14px; padding:8px 10px 8px 22px; width:100%; outline:none;" placeholder="5194.00" />
+        </div>
+      </div>
+      <div style="display: flex; gap: 10px; align-items: center; margin-bottom: 14px;">
+        <span style="font-family: DM Mono, monospace; font-size: 11px; color: #8A8070; width: 60px;">Silver/oz</span>
+        <div style="position:relative; flex:1;">
+          <span style="position:absolute; left:10px; top:50%; transform:translateY(-50%); font-family: DM Mono, monospace; font-size:12px; color:#8A8070;">$</span>
+          <input type="number" id="manualSilver" style="background:#1A1814; border:1px solid rgba(201,168,76,0.3); border-radius:8px; color:#F0EAD8; font-family: DM Mono, monospace; font-size:14px; padding:8px 10px 8px 22px; width:100%; outline:none;" placeholder="85.88" />
+        </div>
+      </div>
+      <button onclick="applyManualPrices()" style="background: #C9A84C; border: none; border-radius: 10px; color: #0E0D0B; font-family: DM Mono, monospace; font-size: 12px; font-weight: 500; padding: 11px 20px; width: 100%; cursor: pointer; letter-spacing: 0.05em;">Apply Prices</button>
+      <div style="font-family: DM Mono, monospace; font-size: 9px; color: #8A8070; margin-top: 10px; text-align:center;">Check kitco.com or jmbullion.com for current spot</div>
+    </div>
+  </div>
+
+  <div class="footer-note">
+    ⚠️ Melt value is the raw metal value only. Dealers typically pay 70–85% of melt. This tool helps identify retail items <em>priced below</em> melt value — a rare but real arbitrage opportunity.
+  </div>
+
+</div>
+
+<script>
+  // ─── State ───────────────────────────────────────────────────────
+  let spotGold = null;
+  let spotSilver = null;
+  let selectedMetal = 'gold';
+  let selectedUnit = 'g';
+
+  const TROY_OZ_PER_GRAM = 1 / 31.1035;
+  const TROY_OZ_PER_DWT = 1 / 20;
+
+  const GOLD_KARATS = [
+    { name: '24k', purity: 1.0 },
+    { name: '22k', purity: 0.9167 },
+    { name: '18k', purity: 0.75 },
+    { name: '14k', purity: 0.5833 },
+    { name: '10k', purity: 0.4167 },
+    { name: '9k',  purity: 0.375 },
+    { name: '8k',  purity: 0.333 },
+  ];
+
+  const SILVER_PURITIES = [
+    { name: '999', purity: 1.0 },
+    { name: '958', purity: 0.958 },
+    { name: '925', purity: 0.925 },
+    { name: '900', purity: 0.90 },
+    { name: '835', purity: 0.835 },
+    { name: '800', purity: 0.80 },
+  ];
+
+  // ─── Fetch Spot Prices ────────────────────────────────────────────
+  async function fetchSpot() {
+    // Try goldprice.org JSON feed (reliable, no key needed)
+    try {
+      const res = await fetch('https://data-asg.goldprice.org/dbXRates/USD');
+      const data = await res.json();
+      if (data && data.items && data.items[0]) {
+        spotGold = parseFloat(data.items[0].xauPrice);
+        spotSilver = parseFloat(data.items[0].xagPrice);
+        if (spotGold > 0 && spotSilver > 0) {
+          updateSpotUI();
+          return;
+        }
+      }
+    } catch(e) {}
+
+    // Try metals-api as second option
+    try {
+      const res = await fetch('https://api.metals.live/v1/spot');
+      const data = await res.json();
+      if (data.gold && data.silver) {
+        spotGold = data.gold;
+        spotSilver = data.silver;
+        updateSpotUI();
+        return;
+      }
+    } catch(e) {}
+
+    // All APIs failed — show manual entry prompt, use last known approximate
+    spotGold = 5194;
+    spotSilver = 85.88;
+    updateSpotUI(true);
+  }
+
+  function updateSpotUI(estimated = false) {
+    const suffix = estimated ? '*' : '';
+    document.getElementById('goldSpot').textContent = '$' + spotGold.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+    document.getElementById('silverSpot').textContent = '$' + spotSilver.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+    document.getElementById('goldChange').textContent = estimated ? '⚠ auto-fetch failed' : 'per troy oz';
+    document.getElementById('silverChange').textContent = estimated ? 'enter prices manually below' : 'per troy oz';
+    document.getElementById('goldBtnSpot').textContent = '$' + spotGold.toFixed(2) + '/oz' + suffix;
+    document.getElementById('silverBtnSpot').textContent = '$' + spotSilver.toFixed(2) + '/oz' + suffix;
+
+    const mo = document.getElementById('manualOverride');
+    if (mo) {
+      mo.style.display = estimated ? 'block' : 'none';
+      document.getElementById('manualGold').value = spotGold.toFixed(2);
+      document.getElementById('manualSilver').value = spotSilver.toFixed(2);
+    }
+
+    const now = new Date();
+    document.getElementById('lastUpdated').textContent = now.toLocaleTimeString('en-US', {hour: '2-digit', minute:'2-digit'});
+
+    buildKaratGrid();
+    calculate();
+  }
+
+  function applyManualPrices() {
+    const g = parseFloat(document.getElementById('manualGold').value);
+    const s = parseFloat(document.getElementById('manualSilver').value);
+    if (g > 0) spotGold = g;
+    if (s > 0) spotSilver = s;
+    document.getElementById('goldSpot').textContent = '$' + spotGold.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+    document.getElementById('silverSpot').textContent = '$' + spotSilver.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+    document.getElementById('goldChange').textContent = 'manually set';
+    document.getElementById('silverChange').textContent = 'manually set';
+    document.getElementById('goldBtnSpot').textContent = '$' + spotGold.toFixed(2) + '/oz';
+    document.getElementById('silverBtnSpot').textContent = '$' + spotSilver.toFixed(2) + '/oz';
+    document.getElementById('manualOverride').style.display = 'none';
+    buildKaratGrid();
+    calculate();
+  }
+
+  async function refreshSpot() {
+    const icon = document.getElementById('refreshIcon');
+    icon.classList.add('spinning');
+    document.getElementById('lastUpdated').textContent = 'refreshing...';
+    await fetchSpot();
+    setTimeout(() => icon.classList.remove('spinning'), 600);
+  }
+
+  // ─── Metal / Unit Selection ───────────────────────────────────────
+  function selectMetal(metal) {
+    selectedMetal = metal;
+    document.getElementById('btnGold').classList.toggle('active', metal === 'gold');
+    document.getElementById('btnGold').classList.toggle('gold', true);
+    document.getElementById('btnSilver').classList.toggle('active', metal === 'silver');
+    document.getElementById('btnSilver').classList.toggle('silver', true);
+
+    // Update purity dropdown
+    const sel = document.getElementById('puritySelect');
+    sel.innerHTML = '';
+    const list = metal === 'gold' ? GOLD_KARATS : SILVER_PURITIES;
+    list.forEach((k, i) => {
+      const opt = document.createElement('option');
+      opt.value = k.purity;
+      opt.textContent = metal === 'gold' ? k.name : k.name + ' Sterling';
+      if (i === 2) opt.selected = true;
+      sel.appendChild(opt);
+    });
+
+    document.getElementById('purityLabel').textContent = metal === 'gold' ? 'Karat' : 'Purity';
+
+    // Update result color
+    document.getElementById('meltValueDisplay').className = 'result-value' + (metal === 'silver' ? ' silver' : '');
+
+    buildKaratGrid();
+    calculate();
+  }
+
+  function setUnit(unit) {
+    selectedUnit = unit;
+    ['g','dwt','oz'].forEach(u => {
+      document.getElementById('btn' + (u === 'g' ? 'Grams' : u === 'dwt' ? 'Dwt' : 'Oz')).classList.toggle('active', u === unit);
+    });
+    calculate();
+  }
+
+  // ─── Core Calculation ─────────────────────────────────────────────
+  function toTroyOz(weight, unit) {
+    if (unit === 'g')   return weight * TROY_OZ_PER_GRAM;
+    if (unit === 'dwt') return weight * TROY_OZ_PER_DWT;
+    if (unit === 'oz')  return weight; // input IS troy oz
+    return weight * TROY_OZ_PER_GRAM;
+  }
+
+  function calculate() {
+    const spot = selectedMetal === 'gold' ? spotGold : spotSilver;
+    if (!spot) return;
+
+    const weight = parseFloat(document.getElementById('weightInput').value) || 0;
+    const purity = parseFloat(document.getElementById('puritySelect').value) || 0;
+    const retail = parseFloat(document.getElementById('retailInput').value);
+
+    const troyOz = toTroyOz(weight, selectedUnit);
+    const meltValue = spot * purity * troyOz;
+
+    // Display melt value
+    document.getElementById('meltValueDisplay').textContent = weight > 0
+      ? '$' + meltValue.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})
+      : '$—';
+
+    // Breakdown
+    const purityPct = (purity * 100).toFixed(1);
+    document.getElementById('bdSpot').textContent = '$' + spot.toLocaleString('en-US', {minimumFractionDigits: 2});
+    document.getElementById('bdPurity').textContent = purityPct + '%';
+    document.getElementById('bdWeight').textContent = troyOz.toFixed(4) + ' ozt';
+
+    // Verdict (only if retail price entered)
+    const verdictRow = document.getElementById('verdictRow');
+    const marginRow = document.getElementById('bdMarginRow');
+
+    if (!isNaN(retail) && retail > 0 && weight > 0) {
+      verdictRow.style.display = 'flex';
+      marginRow.style.display = 'flex';
+
+      const diff = meltValue - retail;
+      const pctDiff = ((diff / retail) * 100);
+      const margin = '$' + Math.abs(diff).toFixed(2) + ' (' + Math.abs(pctDiff).toFixed(1) + '%)';
+
+      if (diff > 0) {
+        // DEAL — melt value exceeds retail
+        document.getElementById('verdictIcon').textContent = '🔥';
+        document.getElementById('verdictTitle').textContent = 'Potential Deal!';
+        document.getElementById('verdictTitle').className = 'verdict-title deal';
+        document.getElementById('verdictDetail').textContent = 'Melt value exceeds retail by ' + margin;
+        document.getElementById('bdMargin').textContent = '+' + margin;
+        document.getElementById('bdMargin').style.color = 'var(--green)';
+      } else if (pctDiff > -30) {
+        // Close — within 30% of melt
+        document.getElementById('verdictIcon').textContent = '🤔';
+        document.getElementById('verdictTitle').textContent = 'Watch Closely';
+        document.getElementById('verdictTitle').className = 'verdict-title neutral';
+        document.getElementById('verdictDetail').textContent = 'Retail is ' + margin + ' above melt';
+        document.getElementById('bdMargin').textContent = '-' + margin;
+        document.getElementById('bdMargin').style.color = 'var(--gold)';
+      } else {
+        // No deal
+        document.getElementById('verdictIcon').textContent = '❌';
+        document.getElementById('verdictTitle').textContent = 'No Deal';
+        document.getElementById('verdictTitle').className = 'verdict-title nodeal';
+        document.getElementById('verdictDetail').textContent = 'Retail is ' + margin + ' above melt';
+        document.getElementById('bdMargin').textContent = '-' + margin;
+        document.getElementById('bdMargin').style.color = 'var(--red)';
+      }
+    } else {
+      verdictRow.style.display = 'none';
+      marginRow.style.display = 'none';
+    }
+  }
+
+  // ─── Karat Quick Reference Grid ──────────────────────────────────
+  function buildKaratGrid() {
+    const spot = selectedMetal === 'gold' ? spotGold : spotSilver;
+    const list = selectedMetal === 'gold' ? GOLD_KARATS : SILVER_PURITIES;
+    const grid = document.getElementById('karatGrid');
+    grid.innerHTML = '';
+
+    list.forEach(k => {
+      const meltPerGram = spot ? (spot * k.purity * TROY_OZ_PER_GRAM) : null;
+      const cell = document.createElement('div');
+      cell.className = 'karat-cell';
+      cell.innerHTML = `
+        <span class="karat-name">${k.name}</span>
+        <span class="karat-pct">${(k.purity * 100).toFixed(1)}%</span>
+        <span class="karat-melt">${meltPerGram ? '$' + meltPerGram.toFixed(2) + '/g' : '—'}</span>
+      `;
+      grid.appendChild(cell);
+    });
+  }
+
+  // ─── Init ─────────────────────────────────────────────────────────
+  fetchSpot();
+  buildKaratGrid();
+</script>
+</body>
+</html>
